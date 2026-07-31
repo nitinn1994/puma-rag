@@ -3,8 +3,18 @@ from datetime import datetime, timezone
 from pydantic import ValidationError
 
 from puma_rag.schema import (
-    CONTENT_TYPES, SOURCES, Section, ParsedArticle, EnrichedArticle, Chunk,
+    CONTENT_TYPES, SOURCES, RawDoc, Section, ParsedArticle, EnrichedArticle, Chunk,
 )
+
+
+def _raw_doc(**over):
+    base = dict(
+        url="https://x/y", source="catchup", slug="some-slug",
+        payload="<html>payload</html>",
+        fetched_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    base.update(over)
+    return RawDoc(**base)
 
 
 def _parsed(**over):
@@ -51,8 +61,33 @@ def test_enriched_article_rejects_unknown_content_type():
         )
 
 
+def test_raw_doc_valid_fields_round_trip():
+    doc = _raw_doc()
+    assert doc.url == "https://x/y"
+    assert doc.source == "catchup"
+    assert doc.slug == "some-slug"
+    assert doc.payload == "<html>payload</html>"
+    assert doc.fetched_at == datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_raw_doc_rejects_unknown_source():
+    with pytest.raises(ValidationError):
+        _raw_doc(source="us_puma")
+
+
+def test_raw_doc_rejects_extra_fields():
+    with pytest.raises(ValidationError):
+        RawDoc(
+            url="https://x/y", source="catchup", slug="some-slug",
+            payload="<html>payload</html>",
+            fetched_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            unexpected_field="should fail",
+        )
+
+
 def test_chunk_requires_article_id_for_delete_then_insert():
-    c = Chunk(
+    # Valid kwargs dict for Chunk construction
+    valid_kwargs = dict(
         chunk_id="catchup:some-slug#0", article_id="catchup:some-slug",
         text="t", heading="H", heading_path="T > H", chunk_index=0,
         source="catchup", content_type="styling", series=None,
@@ -60,4 +95,12 @@ def test_chunk_requires_article_id_for_delete_then_insert():
         published_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
         url="https://x/y", title="T",
     )
+
+    # Verify valid construction round-trips article_id
+    c = Chunk(**valid_kwargs)
     assert c.article_id == "catchup:some-slug"
+
+    # Verify article_id is required: omitting it raises ValidationError
+    invalid_kwargs = {k: v for k, v in valid_kwargs.items() if k != "article_id"}
+    with pytest.raises(ValidationError):
+        Chunk(**invalid_kwargs)
