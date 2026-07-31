@@ -1,0 +1,19 @@
+[project]
+name = "puma-rag"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.7",
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.0",
+]
+
+[project.optional-dependencies]
+weaviate = ["weaviate-client>=4.6,<5"]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: hits the real network (deselected by default)"]
+addopts = "-m 'not live'"
