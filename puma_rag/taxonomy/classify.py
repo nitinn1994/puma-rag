@@ -9,7 +9,9 @@ import re
 from puma_rag.schema import ParsedArticle
 
 CARE = re.compile(
-    r"\b(wash|laundry|clean|smell|odou?r|stain|care for|caring)\b", re.I
+    r"\b(wash|laundry|clean|smell|odou?r|stain|care for|caring"
+    r"|proper care|care of)\b",
+    re.I,
 )
 GEAR = re.compile(
     r"(gear you|gear do|do.s & don|dos & don"
