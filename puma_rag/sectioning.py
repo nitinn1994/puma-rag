@@ -21,6 +21,21 @@ def _collapse(text: str) -> str:
     return _WHITESPACE_RE.sub(" ", text).strip()
 
 
+def _ancestors_within(node: NavigableString, root: Tag):
+    """Yield `node`'s ancestor tags up to (not including) `root`.
+
+    `node.parents` walks all the way to the document root, past `root`
+    itself. Without this bound, a `root` that happens to be nested inside
+    an `h2`/`h3`/`script` (e.g. an adapter passes the wrong node) would
+    match one of those ancestors past `root` and silently skip every string
+    in the whole subtree -- total data loss with no error raised.
+    """
+    for parent in node.parents:
+        if parent is root:
+            return
+        yield parent
+
+
 def extract_sections(root: Tag, title: str) -> list[Section]:
     """Return sections in document order.
 
@@ -73,16 +88,17 @@ def extract_sections(root: Tag, title: str) -> list[Section]:
         if not isinstance(node, NavigableString):
             continue
 
+        ancestors = list(_ancestors_within(node, root))
+
         # A heading's own text nodes are descendants of the section they
         # open; without this exclusion the heading text would be duplicated
         # into the body of the very section it titles.
-        if any(isinstance(p, Tag) and p.name in _HEADINGS for p in node.parents):
+        if any(isinstance(p, Tag) and p.name in _HEADINGS for p in ancestors):
             continue
 
         # Never treat script/style/noscript contents as article text.
         if any(
-            isinstance(p, Tag) and p.name in _SKIP_ANCESTOR_TAGS
-            for p in node.parents
+            isinstance(p, Tag) and p.name in _SKIP_ANCESTOR_TAGS for p in ancestors
         ):
             continue
 

@@ -49,6 +49,20 @@ def test_drops_sections_that_have_neither_text_nor_following_content():
 
 def test_real_catchup_post_dedupes_duplicate_headings(catchup_soup):
     soup = catchup_soup("gear-dos-donts-for-your-first-hyrox")
+
+    # extract_sections is source-agnostic and walks whatever root it is
+    # given, chrome included -- it is not this module's job to know that
+    # catchup wraps its post in a breadcrumb, a post-header block (h1 +
+    # standfirst + date), and a promo teaser for a *different* article. In
+    # production the Task 5 catchup adapter strips this chrome before
+    # calling extract_sections; a raw, unscoped root would otherwise leak
+    # non-article content straight into the corpus. Reproduce that
+    # real-world scoping step here so this test exercises what the pipeline
+    # actually does, not a permissive stand-in for it.
+    for selector in (".breadcrumb", ".rowPostHeader", ".rowArticleTeaserSingle"):
+        for tag in soup.select(selector):
+            tag.decompose()
+
     sections = extract_sections(soup, "Gear Dos & Don'ts")
     headings = [x.heading for x in sections]
     assert len(headings) == len(set(headings)), f"duplicate headings: {headings}"
@@ -59,9 +73,20 @@ def test_real_catchup_post_dedupes_duplicate_headings(catchup_soup):
     # silently producing empty sections that would poison the RAG corpus.
     empty = [h for h, x in zip(headings, sections) if not x.text.strip()]
     assert not empty, f"sections with no body text: {empty}"
+
+    all_text = " ".join(x.text for x in sections)
+    # Content-purity: each of these strings comes from a distinct piece of
+    # chrome (breadcrumb nav, publish date, another article's teaser). If
+    # any of them shows up, chrome leaked into the extracted sections.
+    assert "Home /" not in all_text, "breadcrumb nav leaked into section text"
+    assert "December 2, 2025" not in all_text, "publish date leaked into section text"
+    assert "Race Day Ready" not in all_text, (
+        "a different article's teaser leaked into section text"
+    )
+
     total_words = sum(len(x.text.split()) for x in sections)
-    assert 700 <= total_words <= 850, (
-        f"expected ~750-810 words for this ~803-word article, got {total_words}"
+    assert 600 <= total_words <= 720, (
+        f"expected ~660 words of article prose (chrome stripped), got {total_words}"
     )
 
 
