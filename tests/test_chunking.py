@@ -96,7 +96,5 @@ def test_minimum_is_forty_words_per_spec():
     assert MIN_CHUNK_WORDS == 40
 
 
-# NOTE: test_real_catchup_article_produces_reasonable_chunks (parametrized
-# over "gear-dos-donts-for-your-first-hyrox" and "it-always-comes-back")
-# depends on `puma_rag.enrich.enrich`, which does not exist until Task 10.
-# It moves to tests/test_enrich.py in Task 10 rather than living here.
+# test_real_catchup_article_produces_reasonable_chunks moved to
+# tests/test_enrich.py (Task 10), since it exercises `enrich` directly.
