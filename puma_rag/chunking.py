@@ -63,7 +63,15 @@ def build_chunks(article: EnrichedArticle) -> list[Chunk]:
     index = 0
 
     for section in merge_short_sections(article.sections):
-        heading_path = f"{article.title} > {section.heading}"
+        # `sectioning` always heads the intro (first) section with the
+        # article's own title (Task 4 design). Prefixing that heading with
+        # the title again would duplicate it verbatim, adding no context to
+        # the embedding while inflating the chunk's word count for nothing.
+        heading_path = (
+            article.title
+            if section.heading == article.title
+            else f"{article.title} > {section.heading}"
+        )
         for piece in _split_long(section.text):
             chunks.append(
                 Chunk(

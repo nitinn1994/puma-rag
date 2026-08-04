@@ -96,5 +96,15 @@ def test_minimum_is_forty_words_per_spec():
     assert MIN_CHUNK_WORDS == 40
 
 
+def test_intro_heading_path_does_not_duplicate_the_title():
+    # sectioning always heads the intro (first) section with the article's
+    # own title. heading_path must not become "Title > Title" - that adds
+    # zero context to the embedding and only inflates the chunk's word count.
+    title = "Big Title"
+    chunks = build_chunks(_article([_sec(title, 60)]))
+    assert chunks[0].heading_path == title
+    assert chunks[0].heading_path.count(title) == 1
+
+
 # test_real_catchup_article_produces_reasonable_chunks moved to
 # tests/test_enrich.py (Task 10), since it exercises `enrich` directly.
