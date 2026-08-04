@@ -9,6 +9,17 @@ services:
       - ./data:/app/data
       - ./urls.txt:/app/urls.txt
 
+  api:
+    build: .
+    entrypoint: []
+    command: ["uvicorn", "puma_rag.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    depends_on:
+      - weaviate
+    environment:
+      WEAVIATE_HOST: weaviate
+
   weaviate:
     image: cr.weaviate.io/semitechnologies/weaviate:1.38.7
     ports:

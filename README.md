@@ -99,6 +99,25 @@ Pass CLI flags the same way, e.g. a custom URL list:
 
     docker compose build app
 
+## Search API (retrieval tester)
+
+Once the corpus is loaded (`docker compose run --rm app load`), start the
+search API:
+
+    docker compose up -d api
+
+This also brings up `weaviate` and `ollama` as dependencies if they aren't
+already running. Query it directly:
+
+    curl "http://localhost:8000/search?q=how+do+I+clean+suede+shoes"
+
+Returns a JSON array of the closest-matching chunks, ranked by distance
+(closest first) — `chunk_id`, `text`, `heading`, `title`, `url`,
+`content_type`, `franchises`, `technologies`, `sports`, `distance`. `q` is
+required (400 if missing or blank); `limit` defaults to 10 and is capped at
+50. This is retrieval only — it returns the chunks the pipeline finds, not
+a generated answer. See the `web/` app below for a UI over this endpoint.
+
 ## Tests
 
     python3 -m pytest                          # offline, uses committed fixtures

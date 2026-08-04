@@ -7,7 +7,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY puma_rag ./puma_rag
 
-RUN pip install --no-cache-dir -e '.[weaviate]'
+RUN pip install --no-cache-dir -e '.[weaviate,api]'
 
 ENTRYPOINT ["python", "-m", "puma_rag.cli"]
 CMD ["--help"]
