@@ -81,6 +81,25 @@ def test_dual_category_article_classifies_as_heritage(load):
     assert classify_content_type(article, []) == "heritage"
 
 
+def test_product_tech_needs_a_technology_tag_as_well_as_the_lexicon(load):
+    # The design spec requires "technologies non-empty AND innovation
+    # lexicon". The shipped code dropped the first half, which made the
+    # `technologies` parameter dead: every caller passed real tags but
+    # nothing read them, so the lexicon alone ("developed", "testing",
+    # "lab") could claim any article as a technology story.
+    article = load("it-always-comes-back").model_copy(
+        update={
+            "title": "zzz",
+            "body_text": "this was developed over many months",
+            "site_categories": [],
+            "sections": [],
+            "product_links": [],
+        }
+    )
+    assert classify_content_type(article, []) != "product_tech"
+    assert classify_content_type(article, ["NITRO"]) == "product_tech"
+
+
 def test_returns_a_value_from_the_enum_for_unclassifiable_input(load):
     from puma_rag.schema import CONTENT_TYPES
     article = load("it-always-comes-back").model_copy(

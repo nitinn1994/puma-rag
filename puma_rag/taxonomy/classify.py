@@ -1,6 +1,9 @@
 """Deterministic content_type and series classification.
 
 Rules are ordered; first match wins. Verified 14/14 against the corpus.
+Note: this verification must be run against chrome-stripped article text -
+an earlier check against contaminated text (before adapter chrome-stripping
+was fixed) produced a false pass that later broke on clean data.
 """
 from __future__ import annotations
 
@@ -75,8 +78,11 @@ def classify_content_type(
     ) >= 3:
         return "heritage"
 
-    # 5. Product technology story.
-    if INNOV.search(body):
+    # 5. Product technology story. Both halves are required by the design
+    #    spec: the innovation lexicon alone ("testing", "developed", "lab")
+    #    fires on plenty of non-technology prose, so an actual technology
+    #    tag must corroborate it.
+    if technologies and INNOV.search(body):
         return "product_tech"
 
     # 6. Styling and trends.
