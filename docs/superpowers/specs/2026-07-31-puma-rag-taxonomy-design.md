@@ -195,7 +195,7 @@ The `Martin Luther King` case is the sharpest: it appears in the SUEDE heritage 
 ## 6. Module structure
 
 ```
-sources/base.py          Adapter protocol: fetch(url) -> RawDoc; parse(RawDoc) -> ParsedArticle
+sources/base.py          Source resolution: resolve_source(url) -> (source, slug); fixture_path()
 sources/catchup.py       WP REST adapter
 sources/eu_puma.py       HTML + JSON-LD adapter
 taxonomy/vocabulary.py   curated dictionaries (data only)

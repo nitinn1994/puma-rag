@@ -84,7 +84,11 @@ tests/
 
 **Interfaces:**
 - Consumes: nothing
-- Produces: `RawDoc`, `Section`, `ParsedArticle`, `EnrichedArticle`, `Chunk`, `CONTENT_TYPES`, `SOURCES`
+- Produces: `Section`, `ParsedArticle`, `EnrichedArticle`, `Chunk`, `CONTENT_TYPES`, `SOURCES`
+  (this plan originally also specified a `RawDoc` model; it was dropped after
+  the branch shipped because nothing in the pipeline ever consumed one -
+  `capture_fixtures.py` writes raw payloads straight to disk and each adapter
+  takes a plain `dict`/`str`.)
 
 - [ ] **Step 1: Create `pyproject.toml`**
 
@@ -222,17 +226,6 @@ SOURCES = ("eu_puma", "catchup")
 
 ContentType = Literal["care_guide", "buying_guide", "product_tech", "styling", "heritage"]
 Source = Literal["eu_puma", "catchup"]
-
-
-class RawDoc(BaseModel):
-    """An unparsed payload exactly as fetched. Committed as a test fixture."""
-    model_config = ConfigDict(extra="forbid")
-
-    url: str
-    source: Source
-    slug: str
-    payload: str
-    fetched_at: datetime
 
 
 class Section(BaseModel):
@@ -484,7 +477,7 @@ git commit -m "feat: add retrying HTTP client with browser UA"
 - Test: `tests/test_sources_base.py`
 
 **Interfaces:**
-- Consumes: `puma_rag.http_client.fetch`, `puma_rag.schema.RawDoc`
+- Consumes: `puma_rag.http_client.fetch`
 - Produces: `resolve_source(url) -> tuple[str, str]` returning `(source, slug)`; `CATCHUP_API`; `fixture_path(source, slug) -> Path`
 
 - [ ] **Step 1: Write the failing test**

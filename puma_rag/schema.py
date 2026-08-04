@@ -13,17 +13,6 @@ ContentType = Literal["care_guide", "buying_guide", "product_tech", "styling", "
 Source = Literal["eu_puma", "catchup"]
 
 
-class RawDoc(BaseModel):
-    """An unparsed payload exactly as fetched. Committed as a test fixture."""
-    model_config = ConfigDict(extra="forbid")
-
-    url: str
-    source: Source
-    slug: str
-    payload: str
-    fetched_at: datetime
-
-
 class Section(BaseModel):
     """One headed section of an article, before chunking."""
     model_config = ConfigDict(extra="forbid")
