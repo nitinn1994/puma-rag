@@ -135,9 +135,16 @@ Documents are 600–1,200 words, yielding ~5–8 sections of 100–200 words. Se
 2. **title** matches `CARE` → `care_guide`
 3. FAQ heading present, or `product_links` non-empty, or `GEAR` matches title+body → `buying_guide`
 4. `site_categories` contains `Our Legacy`, or ≥3 pre-1990 years in body → `heritage`
-5. `INNOV` matches body → `product_tech`
+5. `technologies` non-empty **and** `INNOV` matches body → `product_tech`
 6. `STYLE` matches title+body → `styling`
 7. fallback: `Sports` → `product_tech`; otherwise `styling`
+
+Rule 5's `technologies` precondition was added post-implementation: the first shipped
+version took a `technologies` parameter it never read, and `INNOV` alone (e.g. "developed",
+"engineering") can fire on ordinary product-development language with no actual named
+technology. Requiring a matched technology alongside the lexicon is stricter and closer
+to the rule's evident intent; verified 14/14 classification still holds with the gate in
+place.
 
 Verified patterns (case-insensitive):
 
