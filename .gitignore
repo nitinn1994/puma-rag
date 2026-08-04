@@ -5,3 +5,5 @@ data/
 .superpowers/
 *.egg-info/
 .venv/
+web/node_modules/
+web/dist/

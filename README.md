@@ -118,6 +118,20 @@ required (400 if missing or blank); `limit` defaults to 10 and is capped at
 50. This is retrieval only — it returns the chunks the pipeline finds, not
 a generated answer. See the `web/` app below for a UI over this endpoint.
 
+### Search UI
+
+A small React page over the search API, for manually testing retrieval
+quality. Requires Node.js and the `api` service running (see above).
+
+    cd web
+    npm install
+    npm run dev
+
+Open the printed `localhost:5173` URL, type a question, and see the ranked
+chunks the corpus actually retrieves. This shows retrieval only — there is
+no generated answer, by design (see
+`docs/superpowers/specs/2026-08-04-rag-search-ui-design.md`).
+
 ## Tests
 
     python3 -m pytest                          # offline, uses committed fixtures
