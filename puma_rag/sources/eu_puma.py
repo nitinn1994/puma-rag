@@ -28,6 +28,16 @@ _SERIES_PREFIX_RE = re.compile(r"^RE:HACKS\s*", re.I)
 _TIP_RE = re.compile(r"^(TIP|Tip)\s*\d+\s*:", re.I)
 _MISTAKE_RE = re.compile(r"^Laundry Mistake #\d+:", re.I)
 
+# eu.puma.com renders page chrome *inside* <article>, which catchup's
+# adapter strips from its own content root (see CHROME_SELECTORS there) but
+# this one did not. Two blocks contaminate every eu_puma article:
+#   the <h1>            - the title, folded verbatim into the intro section
+#   the "N MIN READ" badge - a clock icon plus a read-time label
+# Left in, they inflate body_text/word_count/content_hash and dilute the
+# intro chunk's embedding, and they make those three fields mean
+# "chrome-stripped prose" for catchup but "everything inside <article>" here.
+_READ_TIME_BADGE_RE = re.compile(r"\d+\s*MIN READ", re.I)
+
 
 def _promote_strong_tips(soup: BeautifulSoup, article: Tag) -> None:
     """Promote a <p> whose text begins with <strong>TIP N: ...</strong> to a
@@ -86,6 +96,32 @@ def _promote_br_separated_headings(
             anchor.insert_after(new_tag)
             anchor = new_tag
         p.decompose()
+
+
+def _strip_chrome(article: Tag, heading: Tag | None) -> None:
+    """Remove the <h1> and the "N MIN READ" badge from the content root.
+
+    Mirrors catchup.py's `.decompose()` pass rather than post-processing the
+    extracted string, so `body_text` and `extract_sections` see the same
+    tree. Callers MUST have read the title off `heading` and the read time
+    off the full article text before calling this.
+
+    Only elements whose *entire* text is the badge are removed, so the
+    surrounding wrapper (which also carries the series eyebrow label) is
+    left alone. The loop repeats because the badge is nested - a <span>
+    inside one or more <div>s that each match - and decomposing the
+    outermost takes the rest with it.
+    """
+    if heading is not None:
+        heading.decompose()
+
+    while True:
+        for node in article.find_all(True):
+            if _READ_TIME_BADGE_RE.fullmatch(node.get_text(" ", strip=True)):
+                node.decompose()
+                break
+        else:
+            return
 
 
 def _json_ld(soup: BeautifulSoup) -> dict:
@@ -149,14 +185,20 @@ def parse_eu_puma(html_text: str, url: str) -> ParsedArticle:
         else ld.get("headline", "")
     )
 
-    article_text = article.get_text(" ", strip=True)
-    read_time = _READ_TIME_RE.search(article_text)
+    # read_time lives in the badge and the title in the <h1>, both of which
+    # _strip_chrome is about to remove; read them first. product_links are
+    # collected first too, for the same ordering discipline catchup applies
+    # to its related_urls.
+    read_time = _READ_TIME_RE.search(article.get_text(" ", strip=True))
 
     product_links = []
     for anchor in article.find_all("a", href=True):
         href = anchor["href"]
         if "go.puma.com" in href and href not in product_links:
             product_links.append(href)
+
+    _strip_chrome(article, heading)
+    article_text = article.get_text(" ", strip=True)
 
     # The "Related Articles" widget is NOT inside <article> - it is a
     # <section> that is <article>'s next sibling (its own heading reads

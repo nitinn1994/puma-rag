@@ -87,6 +87,44 @@ def test_every_eu_fixture_parses_with_body_and_sections(eu_payload, slug):
     assert a.title and a.published_at is not None
 
 
+# --- Page chrome stripping --------------------------------------------------
+
+# catchup strips page chrome from its content root before computing
+# body_text/sections (CHROME_SELECTORS); eu_puma did not, so every article's
+# intro section opened with its own <h1> title plus the "N MIN READ" badge --
+# e.g. gym-bag's intro began "RE:HACKS How to clean a gym bag RE:HACKS 1 MIN
+# READ This story is part of...". That diluted the intro chunk (the most
+# important one) and made body_text/word_count/content_hash mean different
+# things on the two sources.
+#
+# Expected word counts below are the pre-fix counts minus exactly
+# (title words + 3 for "N MIN READ") -- verified by hand per article.
+
+CHROME_FREE_WORD_COUNTS = {
+    "how-to-deal-with-stinky-shoes": 735,     # was 747, title 9 words + 3
+    "how-to-clean-your-gym-bag": 976,         # was 986, title 7 words + 3
+    "five-little-known-laundry-donts": 867,   # was 880, title 10 words + 3
+    "football-boots-2026-tournament": 1076,   # was 1090, title 11 words + 3
+}
+
+
+@pytest.mark.parametrize("slug", ALL_SLUGS["eu_puma"])
+def test_body_text_excludes_the_h1_title_and_read_time_badge(eu_payload, slug):
+    a = _parse(eu_payload, slug)
+
+    assert "MIN READ" not in a.body_text.upper()
+    # The title is no longer folded into the start of the prose.
+    assert not a.body_text.startswith(a.title)
+    assert a.title not in a.body_text
+    # ...but it is still available as a field, and still drives series
+    # detection and the intro section's heading.
+    assert a.title
+    assert a.read_time_min == 1
+    assert a.sections[0].heading == a.title
+
+    assert len(a.body_text.split()) == CHROME_FREE_WORD_COUNTS[slug]
+
+
 # --- Pseudo-heading promotion (plan defect fix) -----------------------------
 #
 # The 3 RE:HACKS articles mark their "TIP N:"/"Laundry Mistake #N:" pseudo-
