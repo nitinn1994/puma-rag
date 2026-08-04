@@ -19,9 +19,22 @@ def _t(text):
     ("keep your bags from getting stinky in the future", "FUTURE"),
     ("it allows us to create ultra-light foams", "ULTRA"),
     ("In April, Martin Luther King is assassinated in Memphis", "KING"),
+    ("leather, and suede will all have their own way", "SUEDE"),
+    ("a crack in the midsole", "CRACK"),
+    ("do not deviate from the wash instructions", "Deviate"),
 ])
 def test_lowercase_and_ordinary_word_use_does_not_tag_a_franchise(text, token):
     assert token not in _f(text)
+
+
+def test_suede_the_material_is_not_the_suede_the_shoe():
+    # Real corpus regression: eu_puma:how-to-deal-with-stinky-shoes is a
+    # generic shoe-care article that was tagged franchises=["SUEDE"] purely
+    # from the sentence below, making it answer "tell me about the PUMA
+    # Suede". The heritage article uses PUMA's own ALL-CAPS styling and must
+    # still tag.
+    assert "SUEDE" not in _f("leather, and suede will all have their own way")
+    assert "SUEDE" in _f("SUEDE: a shoe that outlasts trends")
 
 
 def test_ultra_is_not_tagged_inside_ultraweave():

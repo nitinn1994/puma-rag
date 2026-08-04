@@ -5,9 +5,19 @@ and technologies here as PUMA launches them; nothing else needs to change.
 """
 from __future__ import annotations
 
-# Uppercase brand tokens that are also ordinary English words. These match
-# case-sensitively with letter guards on both sides.
-CASE_SENSITIVE_TOKENS = frozenset({"FUTURE", "ULTRA", "KING"})
+# Brand tokens that are also ordinary English words. These match
+# case-sensitively with letter guards on both sides, so only PUMA's own
+# capitalisation counts as a brand mention.
+#
+# SUEDE/CRACK/Deviate were added after a real false positive: the generic
+# shoe-care article eu_puma:how-to-deal-with-stinky-shoes was tagged
+# franchises=["SUEDE"] purely from the prose "leather, and suede will all
+# have their own unique ways of getting clean". Note that "Suede" is listed
+# too: it is a separate alias of the same franchise, and leaving it
+# case-insensitive would keep matching lowercase "suede" and defeat the fix.
+CASE_SENSITIVE_TOKENS = frozenset(
+    {"FUTURE", "ULTRA", "KING", "SUEDE", "Suede", "CRACK", "Deviate"}
+)
 
 FRANCHISES: dict[str, list[str]] = {
     "FUTURE": ["FUTURE"],
