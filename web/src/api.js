@@ -6,10 +6,22 @@ export async function search(query, limit) {
   url.searchParams.set('limit', String(limit))
 
   const response = await fetch(url)
-  const body = await response.json()
 
   if (!response.ok) {
-    throw new Error(body.detail ?? `Search failed (${response.status})`)
+    let body
+    try {
+      body = await response.json()
+    } catch {
+      throw new Error(`Search failed (${response.status})`)
+    }
+    const detail = body?.detail
+    const message =
+      detail == null
+        ? `Search failed (${response.status})`
+        : typeof detail === 'string'
+          ? detail
+          : JSON.stringify(detail)
+    throw new Error(message)
   }
-  return body
+  return response.json()
 }

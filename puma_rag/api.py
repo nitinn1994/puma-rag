@@ -17,7 +17,7 @@ DEFAULT_LIMIT = 10
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["GET"],
     allow_headers=["*"],
 )
@@ -58,10 +58,11 @@ def search(q: str = "", limit: int = DEFAULT_LIMIT) -> list[dict]:
             response = collection.query.near_text(
                 query=q, limit=limit, return_metadata=MetadataQuery(distance=True)
             )
-            return [shape_result(obj) for obj in response.objects]
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(
             status_code=503, detail=f"Weaviate is unavailable: {exc}"
         )
+
+    return [shape_result(obj) for obj in response.objects]

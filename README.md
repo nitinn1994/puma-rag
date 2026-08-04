@@ -95,9 +95,10 @@ Pass CLI flags the same way, e.g. a custom URL list:
 ### Rebuilding after a code change
 
 `docker compose run` uses whatever image was last built. After editing
-`puma_rag/`, rebuild before running again:
+`puma_rag/`, rebuild before running again. `app` and `api` are both built
+from the same Dockerfile, so rebuild both:
 
-    docker compose build app
+    docker compose build app api
 
 ## Search API (retrieval tester)
 

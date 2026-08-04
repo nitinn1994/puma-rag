@@ -172,6 +172,25 @@ def test_search_caps_limit_at_fifty(client, stub_weaviate):
     assert fake_collection.query.last_call["limit"] == 50
 
 
+@pytest.mark.parametrize("limit", [0, -5])
+def test_search_clamps_non_positive_limit_to_one(client, stub_weaviate, limit):
+    fake_collection = _FakeCollection([])
+    stub_weaviate["client"] = _FakeClient(fake_collection)
+
+    client.get("/search", params={"q": "shoes", "limit": limit})
+
+    assert fake_collection.query.last_call["limit"] == 1
+
+
+def test_search_strips_whitespace_from_query(client, stub_weaviate):
+    fake_collection = _FakeCollection([])
+    stub_weaviate["client"] = _FakeClient(fake_collection)
+
+    client.get("/search", params={"q": "  shoes  "})
+
+    assert fake_collection.query.last_call["query"] == "shoes"
+
+
 def test_search_returns_503_when_weaviate_unreachable(client, stub_weaviate):
     stub_weaviate["error"] = RuntimeError("connection refused")
 

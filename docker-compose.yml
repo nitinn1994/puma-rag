@@ -1,6 +1,7 @@
 services:
   app:
     build: .
+    image: puma-rag
     depends_on:
       - weaviate
     environment:
@@ -11,6 +12,7 @@ services:
 
   api:
     build: .
+    image: puma-rag
     entrypoint: ["uvicorn"]
     command: ["puma_rag.api:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
