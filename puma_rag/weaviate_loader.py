@@ -165,6 +165,40 @@ def create_collections(client) -> None:
         log.info("created %s", CHUNK_COLLECTION)
 
 
+def _raise_on_batch_errors(batch, collection, what: str) -> None:
+    """Fail loudly if Weaviate rejected any object in a batch block.
+
+    `batch.dynamic()` does not raise on per-object failures - it collects
+    them and the context manager exits cleanly, so a run in which every
+    single insert failed would still report full success and exit 0. That is
+    the silent corpus-poisoning failure mode validate.py exists to prevent,
+    recurring one stage later.
+
+    Verified against weaviate-client v4: the object yielded by the context
+    manager (a `_BatchBase`) exposes `number_errors`, an int covering failed
+    objects *and* failed references, but not the failure details. Those live
+    on the collection's batch wrapper as `collection.batch.failed_objects` -
+    the client's own error text says "inspect client.batch.failed_objects or
+    collection.batch.failed_objects". Both are read via getattr so a shape
+    change degrades into a less detailed message rather than an AttributeError
+    that masks the real failure.
+    """
+    count = getattr(batch, "number_errors", 0) or 0
+    failed = list(
+        getattr(getattr(collection, "batch", None), "failed_objects", None)
+        or getattr(batch, "failed_objects", None)
+        or []
+    )
+    if not count and not failed:
+        return
+
+    raise RuntimeError(
+        f"Weaviate batch insert failed for {count or len(failed)} of "
+        f"{what}: {failed[:3]}"
+        + ("..." if len(failed) > 3 else "")
+    )
+
+
 def load(
     client,
     articles: Iterable[EnrichedArticle],
@@ -188,6 +222,7 @@ def load(
                 properties=article_properties(article),
                 uuid=article_uuid(article.article_id),
             )
+    _raise_on_batch_errors(batch, article_col, "articles")
 
     for article in articles:
         chunk_col.data.delete_many(
@@ -203,5 +238,8 @@ def load(
                     CHUNK_TO_ARTICLE_REF: article_uuid(chunk.article_id)
                 },
             )
+    _raise_on_batch_errors(batch, chunk_col, "chunks")
 
+    # Only reachable when both batches reported zero errors, so these input
+    # counts are now also the confirmed-written counts.
     return {"articles": len(articles), "chunks": len(chunks)}
