@@ -22,6 +22,14 @@ def test_real_corpus_passes(good):
     assert validate(*good) == []
 
 
+def test_flags_an_empty_corpus(good):
+    # An accidentally-empty run (every URL failed, or an upstream bug) must
+    # not sail through the gate reporting "0 problem(s)".
+    problems = validate([], [])
+    assert problems != []
+    assert any("empty" in p for p in problems)
+
+
 def test_flags_empty_title(good):
     articles, chunks = good
     articles[0] = articles[0].model_copy(update={"title": "  "})

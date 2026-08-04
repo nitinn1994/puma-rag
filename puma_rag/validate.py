@@ -29,6 +29,13 @@ def validate(
 ) -> list[str]:
     """Return every problem found. Empty list means valid."""
     problems: list[str] = []
+
+    # An empty corpus is not a clean bill of health. Without this, a run
+    # where every URL failed (or an upstream bug dropped everything) passes
+    # the gate silently and the CLI reports "0 problem(s)".
+    if not articles:
+        problems.append("corpus is empty - no articles to validate")
+
     ids = {a.article_id for a in articles}
 
     for article_id, count in Counter(a.article_id for a in articles).items():
