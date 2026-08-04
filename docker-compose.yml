@@ -1,0 +1,50 @@
+services:
+  app:
+    build: .
+    depends_on:
+      - weaviate
+    environment:
+      WEAVIATE_HOST: weaviate
+    volumes:
+      - ./data:/app/data
+      - ./urls.txt:/app/urls.txt
+
+  weaviate:
+    image: cr.weaviate.io/semitechnologies/weaviate:1.38.7
+    ports:
+      - "8080:8080"
+      - "50051:50051"
+    environment:
+      QUERY_DEFAULTS_LIMIT: 25
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      DEFAULT_VECTORIZER_MODULE: text2vec-ollama
+      ENABLE_MODULES: text2vec-ollama
+      CLUSTER_HOSTNAME: node1
+    volumes:
+      - weaviate_data:/var/lib/weaviate
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+
+  ollama:
+    image: ollama/ollama:0.12.9
+    volumes:
+      - ollama_data:/root/.ollama
+
+  # One-shot job: waits for `ollama` to come up, then pulls the Nomic Embed
+  # v1.5 model (Ollama's `nomic-embed-text`) so it's ready before Weaviate's
+  # first embedding call. Persisted in ollama_data, so this is a no-op after
+  # the first run.
+  ollama-pull:
+    image: ollama/ollama:0.12.9
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["until ollama pull nomic-embed-text; do sleep 2; done"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      - ollama
+
+volumes:
+  weaviate_data:
+  ollama_data:

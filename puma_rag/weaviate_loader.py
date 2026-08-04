@@ -7,6 +7,7 @@ the client.
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from datetime import datetime
 from typing import Any, Iterable
@@ -160,7 +161,10 @@ def create_collections(client) -> None:
                     name=CHUNK_TO_ARTICLE_REF, target_collection=ARTICLE_COLLECTION
                 )
             ],
-            vectorizer_config=wc.Configure.Vectorizer.text2vec_transformers(),
+            vectorizer_config=wc.Configure.Vectorizer.text2vec_ollama(
+                api_endpoint=os.environ.get("OLLAMA_API_ENDPOINT", "http://ollama:11434"),
+                model="nomic-embed-text",
+            ),
         )
         log.info("created %s", CHUNK_COLLECTION)
 

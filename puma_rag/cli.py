@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from datetime import datetime
@@ -117,7 +118,7 @@ def _cmd_load(args) -> int:
             print(f"  {problem}")
         return 1
 
-    with weaviate.connect_to_local() as client:
+    with weaviate.connect_to_local(host=os.environ.get("WEAVIATE_HOST", "localhost")) as client:
         create_collections(client)
         counts = load(client, articles, chunks)
     print(f"loaded {counts['articles']} articles, {counts['chunks']} chunks")

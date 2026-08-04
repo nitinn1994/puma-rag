@@ -6,7 +6,33 @@ product and care assistant.
 - Design: `docs/superpowers/specs/2026-07-31-puma-rag-taxonomy-design.md`
 - Plan: `docs/superpowers/plans/2026-07-31-puma-rag-scraper.md`
 
-## Usage
+## How it works
+
+The pipeline runs in three independent stages, each a subcommand of the
+`puma_rag.cli` module:
+
+1. **`scrape`** — reads a list of article URLs from `urls.txt`, fetches each
+   page, parses it with the source-specific adapter
+   (`puma_rag/sources/eu_puma.py` or `puma_rag/sources/catchup.py`), enriches
+   it with derived taxonomy (`puma_rag/enrich.py`,
+   `puma_rag/taxonomy/`), splits it into chunks
+   (`puma_rag/chunking.py`), and writes `data/articles.jsonl` and
+   `data/chunks.jsonl`. A single dead URL is logged and skipped, not fatal.
+2. **`validate`** — checks the JSONL corpus for structural problems
+   (`puma_rag/validate.py`) and refuses to pass a broken or empty corpus
+   through to loading. This is a gate, not a formatter: it never mutates the
+   data.
+3. **`load`** — reads the validated JSONL files and upserts them into
+   Weaviate: one `PumaArticle` object per article, one `PumaChunk` object per
+   chunk (embedded via Weaviate's `text2vec-ollama` module, running Nomic
+   Embed v1.5 locally as Ollama's `nomic-embed-text` model), linked by a
+   `fromArticle` reference (`puma_rag/weaviate_loader.py`).
+
+Because these are separate stages, a schema change or a re-embedding run
+never requires re-fetching PUMA's servers, and a re-scrape never requires
+touching Weaviate until you're ready to reload.
+
+## Usage (local, without Docker)
 
     pip install -e '.[dev,weaviate]'
 
@@ -14,8 +40,64 @@ product and care assistant.
     python3 -m puma_rag.cli validate    # gate before loading
     python3 -m puma_rag.cli load        # ingest into a local Weaviate
 
-Scraping and loading are separate stages: schema changes and re-embedding
-never require re-fetching PUMA's servers.
+`load` connects to Weaviate on `localhost` by default. If Weaviate is
+running elsewhere, point it there with `WEAVIATE_HOST=<host>`. You still
+need a running Weaviate instance with the `text2vec-ollama` module enabled
+and an Ollama server serving `nomic-embed-text` for `load` to work — see
+the Docker section below for the easiest way to get both.
+
+## Usage (Docker)
+
+This repo ships a `Dockerfile` for the CLI and a `docker-compose.yml` that
+also stands up Weaviate and its embedding model. Four containers come up:
+
+| Service       | What it is                                                                 |
+|---------------|-----------------------------------------------------------------------------|
+| `app`         | The `puma_rag` CLI, built from `Dockerfile`. Not a server — you run it on demand. |
+| `weaviate`    | The vector database that stores `PumaArticle` and `PumaChunk` objects. Embeds `PumaChunk` text via the `text2vec-ollama` module. |
+| `ollama`      | Runs Nomic Embed v1.5 locally (Ollama's `nomic-embed-text` model) — no API key, no external calls, embeddings never leave your machine. |
+| `ollama-pull` | A one-shot job that pulls the `nomic-embed-text` model into `ollama` on first start, then exits. Runs once; the model persists in a volume after that. |
+
+### 1. Start the infrastructure
+
+    docker compose up -d weaviate
+
+This also brings up `ollama` and `ollama-pull` as dependencies. First start
+downloads the `nomic-embed-text` model (a few hundred MB) — check progress
+with:
+
+    docker compose logs -f ollama-pull
+    docker compose logs -f weaviate
+
+### 2. Run the pipeline
+
+Each stage is a one-off command against the `app` service — nothing stays
+running afterwards:
+
+    docker compose run --rm app scrape
+    docker compose run --rm app validate
+    docker compose run --rm app load
+
+`urls.txt` and the `data/` directory are bind-mounted into the container, so
+`data/articles.jsonl` and `data/chunks.jsonl` land on your host filesystem
+exactly as they would running the CLI locally — nothing is trapped inside
+the container.
+
+Pass CLI flags the same way, e.g. a custom URL list:
+
+    docker compose run --rm app scrape --urls other_urls.txt
+
+### 3. Tear down
+
+    docker compose down          # stop containers, keep the Weaviate data volume
+    docker compose down -v       # also delete the Weaviate data volume (full reset)
+
+### Rebuilding after a code change
+
+`docker compose run` uses whatever image was last built. After editing
+`puma_rag/`, rebuild before running again:
+
+    docker compose build app
 
 ## Tests
 

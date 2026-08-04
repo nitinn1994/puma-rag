@@ -1,0 +1,13 @@
+.git
+.gitignore
+.pytest_cache
+.superpowers
+__pycache__
+*.pyc
+*.egg-info
+.venv
+data
+tests
+docs
+scripts
+README.md
