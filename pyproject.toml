@@ -1,3 +1,10 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["puma_rag"]
+
 [project]
 name = "puma-rag"
 version = "0.1.0"
@@ -12,6 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 weaviate = ["weaviate-client>=4.6,<5"]
 dev = ["pytest>=8.0"]
+api = ["fastapi>=0.110", "uvicorn>=0.29"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
