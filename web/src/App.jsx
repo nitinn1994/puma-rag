@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { search, compare } from './api.js'
+import { answerStream } from './answerStream.js'
 
 const CONTENT_TYPES = ['care_guide', 'buying_guide', 'product_tech', 'styling', 'heritage']
 const STRATEGIES = ['semantic', 'hybrid', 'compare']
+const ANSWER_STRATEGIES = ['semantic', 'hybrid']
+const ANSWER_STRATEGY_DEFAULT = 'hybrid'
 const RANK_CHANGES_SHOWN = 5
 
 function ChunkCard({ chunk, marker }) {
@@ -54,7 +57,63 @@ function RankChanges({ rankChanges }) {
   )
 }
 
+function Citations({ citations }) {
+  if (!citations?.length) return null
+  return (
+    <ol className="citations">
+      {citations.map((c) => (
+        <li key={c.n}>
+          <a href={c.url} target="_blank" rel="noreferrer">
+            [{c.n}] {c.title} — {c.heading}
+          </a>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export default function App() {
+  const [answerQuery, setAnswerQuery] = useState('')
+  const [answerStrategy, setAnswerStrategy] = useState(ANSWER_STRATEGY_DEFAULT)
+  const [answerLoading, setAnswerLoading] = useState(false)
+  const [thinking, setThinking] = useState(false)
+  const [answerText, setAnswerText] = useState('')
+  const [citations, setCitations] = useState(null)
+  const [contextChunks, setContextChunks] = useState(null)
+  const [answerError, setAnswerError] = useState(null)
+
+  async function handleAnswerSubmit(event) {
+    event.preventDefault()
+    const trimmed = answerQuery.trim()
+    if (!trimmed) return
+
+    setAnswerLoading(true)
+    setThinking(true)
+    setAnswerError(null)
+    setAnswerText('')
+    setCitations(null)
+    setContextChunks(null)
+    try {
+      await answerStream(
+        { q: trimmed, mode: answerStrategy },
+        {
+          onContext: (payload) => setContextChunks(payload.chunks),
+          onToken: (payload) => {
+            setThinking(false)
+            setAnswerText((prev) => prev + payload.text)
+          },
+          onCitations: (payload) => setCitations(payload.citations),
+          onError: (payload) => setAnswerError(payload.detail),
+        },
+      )
+    } catch (err) {
+      setAnswerError(err.message)
+    } finally {
+      setThinking(false)
+      setAnswerLoading(false)
+    }
+  }
+
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(10)
   const [strategy, setStrategy] = useState('semantic')
@@ -98,7 +157,60 @@ export default function App() {
 
   return (
     <main>
-      <h1>puma-rag search</h1>
+      <h1>puma-rag</h1>
+
+      <section className="answer-panel">
+        <h2>Ask a question</h2>
+        <p>Generates a grounded answer from the retrieved chunks, with citations.</p>
+        <form onSubmit={handleAnswerSubmit}>
+          <input
+            value={answerQuery}
+            onChange={(e) => setAnswerQuery(e.target.value)}
+            placeholder="Ask a product or care question…"
+          />
+          <button type="submit" disabled={answerLoading || !answerQuery.trim()}>
+            {answerLoading ? 'Asking…' : 'Ask'}
+          </button>
+        </form>
+
+        <div className="strategy-toggle" role="group" aria-label="answer strategy">
+          {ANSWER_STRATEGIES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={
+                s === answerStrategy ? 'strategy-btn strategy-btn--active' : 'strategy-btn'
+              }
+              onClick={() => setAnswerStrategy(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+
+        {answerError && <p className="error">{answerError}</p>}
+
+        {thinking && <p className="thinking">thinking…</p>}
+
+        {(answerText || citations?.length > 0) && (
+          <div className="answer-result">
+            {answerText && <p className="answer-text">{answerText}</p>}
+            <Citations citations={citations} />
+          </div>
+        )}
+
+        {contextChunks?.length > 0 && (
+          <ul className="results answer-context">
+            {contextChunks.map((c) => (
+              <ChunkCard key={c.chunk_id} chunk={c} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <hr />
+
+      <h2>Search chunks</h2>
       <p>
         Retrieval only — shows the ranked chunks Weaviate finds for a query.
         No generated answer.
