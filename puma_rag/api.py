@@ -6,22 +6,30 @@ project yet.
 """
 from __future__ import annotations
 
+import json
 import os
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
-from puma_rag import retrieval
+from puma_rag import generation, prompting, retrieval
 from puma_rag.schema import CONTENT_TYPES
 
 SEARCH_MAX_LIMIT = 50
 SEARCH_DEFAULT_LIMIT = 10
 
+ANSWER_MAX_LIMIT = 20
+ANSWER_DEFAULT_LIMIT = 8
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -77,6 +85,14 @@ def _retrieve(q, mode, alpha, content_type, limit) -> list[dict]:
         raise HTTPException(status_code=503, detail=f"Weaviate is unavailable: {exc}")
 
 
+class AnswerRequest(BaseModel):
+    q: str = ""
+    limit: int = ANSWER_DEFAULT_LIMIT
+    mode: str = retrieval.HYBRID
+    alpha: float | None = None
+    content_type: str | None = None
+
+
 @app.get("/search")
 def search(
     q: str = "",
@@ -117,3 +133,77 @@ def search_compare(
         "hybrid": hybrid,
         "comparison": retrieval.compare_results(semantic, hybrid),
     }
+
+
+def _sse(event: str, payload: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _context_event(mode: str, chunks: list[dict]) -> str:
+    return _sse(
+        "context",
+        {"mode": mode, "chunks": [{"n": n, **c} for n, c in enumerate(chunks, start=1)]},
+    )
+
+
+@app.post("/answer")
+def answer(request: AnswerRequest):
+    q = _validate(request.q, request.mode, request.alpha, request.content_type)
+    limit = max(1, min(request.limit, ANSWER_MAX_LIMIT))
+
+    # Checked before retrieval: a missing key must fail loudly and cheaply, not
+    # after a round trip to Weaviate.
+    try:
+        generation.require_key()
+    except generation.GenerationUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f"Generation is unavailable: {exc}")
+
+    # Retrieval finishes - and the Weaviate connection closes - before the
+    # stream opens, so a retrieval failure is still an honest HTTP status.
+    chunks = _retrieve(q, request.mode, request.alpha, request.content_type, limit)
+
+    if not chunks:
+        return StreamingResponse(
+            _refusal_stream(request.mode),
+            media_type="text/event-stream",
+            headers=SSE_HEADERS,
+        )
+
+    try:
+        stream = generation.open_stream(prompting.build_messages(q, chunks))
+    except generation.GenerationError as exc:
+        raise HTTPException(status_code=502, detail=f"Generation failed: {exc}")
+
+    return StreamingResponse(
+        _answer_stream(request.mode, chunks, stream),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+def _refusal_stream(mode: str):
+    """No chunks retrieved: a fixed reply, no model call, no tokens spent."""
+    yield _context_event(mode, [])
+    yield _sse("token", {"text": prompting.REFUSAL})
+    yield _sse("citations", {"citations": []})
+    yield _sse("done", {})
+
+
+def _answer_stream(mode: str, chunks: list[dict], stream):
+    yield _context_event(mode, chunks)
+    parts: list[str] = []
+    try:
+        for delta in generation.iter_deltas(stream):
+            parts.append(delta)
+            yield _sse("token", {"text": delta})
+    except Exception as exc:
+        # The 200 and its headers are long gone, so a mid-stream failure can
+        # only be reported inside the stream. Citations are skipped: the answer
+        # is truncated and its markers may be incomplete.
+        yield _sse("error", {"detail": f"Generation failed mid-stream: {exc}"})
+    else:
+        yield _sse(
+            "citations",
+            {"citations": prompting.select_citations("".join(parts), chunks)},
+        )
+    yield _sse("done", {})
