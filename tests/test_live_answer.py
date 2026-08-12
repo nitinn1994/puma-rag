@@ -23,7 +23,6 @@ Run explicitly:
 """
 from __future__ import annotations
 
-import difflib
 import json
 import os
 
@@ -98,23 +97,53 @@ def _post_answer(payload: dict) -> dict:
     }
 
 
+
+# Substrings that indicate an actual refusal, not merely "sounds similar to
+# REFUSAL". A generic-vocabulary-overlap similarity score (e.g.
+# difflib.SequenceMatcher ratio) was tried and rejected: a confidently wrong,
+# non-refusing answer about PUMA products shares enough vocabulary and
+# sentence shape with REFUSAL to score above a workable threshold purely by
+# coincidence, which would let this test pass on a hallucination. Substring
+# matching against phrases that only appear in an actual refusal is
+# falsifiable in the way a fuzzy score is not: a hallucinated answer making
+# concrete claims about shoes has no reason to contain any of these.
+_REFUSAL_PHRASES = (
+    "couldn't find",
+    "could not find",
+    "cannot find",
+    "can't find",
+    "don't have information",
+    "do not have information",
+    "don't have that information",
+    "do not have that information",
+    "no information about",
+    "not covered in",
+    "unable to find",
+    "not able to find",
+    "not in puma's articles",
+    "not in the articles",
+    "no answer to that",
+    "couldn't locate",
+    "could not locate",
+)
+
+
 def _looks_like_refusal(text: str) -> bool:
-    """Loose match against `prompting.REFUSAL`.
+    """Exact match against `prompting.REFUSAL`, or a refusal-specific phrase.
 
     The model isn't required to repeat REFUSAL verbatim - system prompt rule
-    3 only asks it to "say plainly" it could not find an answer - so this
-    accepts an exact match, a close paraphrase (similarity ratio), or the
-    REFUSAL string's own key phrase. This threshold is a heuristic and may
-    need tuning after the first real `-m live` run against the real model.
+    3 only asks it to "say plainly" it could not find an answer - but that
+    rule's own wording ("say plainly that you could not find it in PUMA's
+    articles") makes a literal echo of "could not find" / "couldn't find"
+    likely. `_REFUSAL_PHRASES` covers that plus a handful of plausible
+    paraphrases the model might use instead, all of which are specific to
+    refusing rather than generic vocabulary that any PUMA-topic answer might
+    share with REFUSAL.
     """
     normalized = text.strip().lower()
-    reference = prompting.REFUSAL.strip().lower()
-    if normalized == reference:
+    if normalized == prompting.REFUSAL.strip().lower():
         return True
-    if "couldn't find" in normalized or "could not find" in normalized:
-        return True
-    ratio = difflib.SequenceMatcher(None, normalized, reference).ratio()
-    return ratio >= 0.3
+    return any(phrase in normalized for phrase in _REFUSAL_PHRASES)
 
 
 # UNVERIFIED PENDING A REAL `-m live` RUN: nobody has executed these against
