@@ -95,3 +95,38 @@ def hybrid_search(
         return_metadata=MetadataQuery(score=True),
     )
     return [shape_chunk(obj, HYBRID) for obj in response.objects]
+
+
+def compare_results(semantic: list[dict], hybrid: list[dict]) -> dict:
+    """Compare two strategies' rankings of the same query.
+
+    Positional only: `distance` and `score` are never read, because they are
+    not comparable across strategies. `delta` is hybrid_rank - semantic_rank,
+    so negative means hybrid ranked the chunk higher.
+    """
+    s_ids = [r["chunk_id"] for r in semantic]
+    h_ids = [r["chunk_id"] for r in hybrid]
+    s_set, h_set = set(s_ids), set(h_ids)
+    shared, union = s_set & h_set, s_set | h_set
+    s_rank = {cid: i + 1 for i, cid in enumerate(s_ids)}
+    h_rank = {cid: i + 1 for i, cid in enumerate(h_ids)}
+
+    return {
+        "top1_agreement": bool(s_ids and h_ids and s_ids[0] == h_ids[0]),
+        "overlap_count": len(shared),
+        "jaccard": round(len(shared) / len(union), 4) if union else 0.0,
+        "only_semantic": [cid for cid in s_ids if cid not in h_set],
+        "only_hybrid": [cid for cid in h_ids if cid not in s_set],
+        "rank_changes": sorted(
+            (
+                {
+                    "chunk_id": cid,
+                    "semantic_rank": s_rank[cid],
+                    "hybrid_rank": h_rank[cid],
+                    "delta": h_rank[cid] - s_rank[cid],
+                }
+                for cid in shared
+            ),
+            key=lambda row: (row["delta"], row["chunk_id"]),
+        ),
+    }

@@ -68,3 +68,90 @@ def test_shape_chunk_hybrid_carries_score_and_no_distance(fake_obj, chunk_props)
     assert shaped["strategy"] == "hybrid"
     assert shaped["score"] == 0.87
     assert "distance" not in shaped
+
+
+# --- compare_results ---------------------------------------------------
+#
+# compare_results is positional only: it must not read `distance` or `score`,
+# since those are not comparable across strategies. Every test below passes
+# dicts carrying only `chunk_id` to prove that.
+
+def _rows(*chunk_ids):
+    return [{"chunk_id": cid} for cid in chunk_ids]
+
+
+def test_compare_results_identical_lists_agree_fully():
+    semantic = _rows("a", "b", "c")
+    hybrid = _rows("a", "b", "c")
+
+    result = retrieval.compare_results(semantic, hybrid)
+
+    assert result["jaccard"] == 1.0
+    assert result["top1_agreement"] is True
+    assert result["overlap_count"] == 3
+    assert result["only_semantic"] == []
+    assert result["only_hybrid"] == []
+    for row in result["rank_changes"]:
+        assert row["delta"] == 0
+
+
+def test_compare_results_disjoint_lists_have_no_overlap():
+    semantic = _rows("a", "b")
+    hybrid = _rows("c", "d")
+
+    result = retrieval.compare_results(semantic, hybrid)
+
+    assert result["jaccard"] == 0.0
+    assert result["overlap_count"] == 0
+    assert result["top1_agreement"] is False
+    assert sorted(result["only_semantic"]) == ["a", "b"]
+    assert sorted(result["only_hybrid"]) == ["c", "d"]
+    assert result["rank_changes"] == []
+
+
+def test_compare_results_reports_rank_delta_for_partial_overlap():
+    semantic = _rows("x0", "x1", "x2", "x3", "x4", "x5", "shared")
+    hybrid = _rows("shared", "y1", "y2")
+
+    result = retrieval.compare_results(semantic, hybrid)
+
+    changes = {row["chunk_id"]: row for row in result["rank_changes"]}
+    assert changes["shared"]["semantic_rank"] == 7
+    assert changes["shared"]["hybrid_rank"] == 1
+    assert changes["shared"]["delta"] == -6
+    assert result["top1_agreement"] is False
+
+
+def test_compare_results_both_lists_empty_has_no_division_error():
+    result = retrieval.compare_results([], [])
+
+    assert result["jaccard"] == 0.0
+    assert result["top1_agreement"] is False
+    assert result["overlap_count"] == 0
+    assert result["only_semantic"] == []
+    assert result["only_hybrid"] == []
+    assert result["rank_changes"] == []
+
+
+def test_compare_results_one_list_empty():
+    semantic = _rows("a", "b")
+    hybrid: list[dict] = []
+
+    result = retrieval.compare_results(semantic, hybrid)
+
+    assert result["jaccard"] == 0.0
+    assert result["overlap_count"] == 0
+    assert result["top1_agreement"] is False
+    assert sorted(result["only_semantic"]) == ["a", "b"]
+    assert result["only_hybrid"] == []
+    assert result["rank_changes"] == []
+
+
+def test_compare_results_does_not_read_distance_or_score():
+    """Only chunk_id is present - reading distance/score would KeyError."""
+    semantic = [{"chunk_id": "a"}]
+    hybrid = [{"chunk_id": "a"}]
+
+    result = retrieval.compare_results(semantic, hybrid)
+
+    assert result["top1_agreement"] is True

@@ -88,3 +88,32 @@ def search(
     q = _validate(q, mode, alpha, content_type)
     limit = max(1, min(limit, SEARCH_MAX_LIMIT))
     return _retrieve(q, mode, alpha, content_type, limit)
+
+
+@app.get("/search/compare")
+def search_compare(
+    q: str = "",
+    limit: int = SEARCH_DEFAULT_LIMIT,
+    alpha: float = retrieval.DEFAULT_ALPHA,
+    content_type: str | None = None,
+) -> dict:
+    q = _validate(q, retrieval.HYBRID, alpha, content_type)
+    limit = max(1, min(limit, SEARCH_MAX_LIMIT))
+
+    try:
+        with _connect() as client:
+            semantic = retrieval.semantic_search(client, q, limit, content_type)
+            hybrid = retrieval.hybrid_search(client, q, limit, alpha, content_type)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Weaviate is unavailable: {exc}")
+
+    return {
+        "query": q,
+        "limit": limit,
+        "alpha": alpha,
+        "semantic": semantic,
+        "hybrid": hybrid,
+        "comparison": retrieval.compare_results(semantic, hybrid),
+    }
