@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 weaviate = ["weaviate-client>=4.6,<5"]
 dev = ["pytest>=8.0"]
-api = ["fastapi>=0.110", "uvicorn>=0.29"]
+api = ["fastapi>=0.110", "uvicorn>=0.29", "openai>=1.30"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

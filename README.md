@@ -34,7 +34,7 @@ touching Weaviate until you're ready to reload.
 
 ## Usage (local, without Docker)
 
-    pip install -e '.[dev,weaviate]'
+    pip install -e '.[dev,weaviate,api]'
 
     python3 -m puma_rag.cli scrape      # -> data/articles.jsonl, data/chunks.jsonl
     python3 -m puma_rag.cli validate    # gate before loading

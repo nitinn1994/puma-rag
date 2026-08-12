@@ -21,6 +21,8 @@ services:
       - weaviate
     environment:
       WEAVIATE_HOST: weaviate
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?OPENAI_API_KEY is required}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
 
   weaviate:
     image: cr.weaviate.io/semitechnologies/weaviate:1.38.7
