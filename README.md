@@ -147,7 +147,7 @@ for the full rationale.
 round trip, so the two rankings can be judged side by side instead of by
 running `/search` twice:
 
-    curl "http://localhost:8000/search/compare?q=NITRO+carbon+plate"
+    curl "http://localhost:8000/search/compare?q=PUMAGRIP"
 
 Returns `{"query", "limit", "alpha", "semantic", "hybrid", "comparison"}` —
 `semantic` and `hybrid` are the same shaped result lists `/search` returns,
@@ -158,8 +158,10 @@ and `comparison` is a pure, positional comparison of the two rankings:
 `rank_changes` (chunks both strategies returned, with `semantic_rank`,
 `hybrid_rank`, and `delta = hybrid_rank - semantic_rank` — negative means
 hybrid ranked it higher). `distance` and `score` never appear in the
-comparison: only chunk ordering is compared across strategies. See spec §3
-for a worked example.
+comparison: only chunk ordering is compared across strategies. `PUMAGRIP`
+is a good example query precisely because the two strategies disagree on it
+— semantic's top result never mentions the token, hybrid's does; see spec
+§2.3 for the full observed comparison and what it means for `alpha`.
 
 ## Answer API
 
