@@ -5,6 +5,9 @@ product and care assistant.
 
 - Design: `docs/superpowers/specs/2026-07-31-puma-rag-taxonomy-design.md`
 - Plan: `docs/superpowers/plans/2026-07-31-puma-rag-scraper.md`
+- Design: `docs/superpowers/specs/2026-08-12-rag-answer-generation-design.md` —
+  dual-strategy retrieval (semantic vs. hybrid), strategy comparison, and
+  streaming answer generation over the search API
 
 ## How it works
 
@@ -100,7 +103,7 @@ from the same Dockerfile, so rebuild both:
 
     docker compose build app api
 
-## Search API (retrieval tester)
+## Search API
 
 Once the corpus is loaded (`docker compose run --rm app load`), start the
 search API:
@@ -112,26 +115,108 @@ already running. Query it directly:
 
     curl "http://localhost:8000/search?q=how+do+I+clean+suede+shoes"
 
-Returns a JSON array of the closest-matching chunks, ranked by distance
-(closest first) — `chunk_id`, `text`, `heading`, `title`, `url`,
-`content_type`, `franchises`, `technologies`, `sports`, `distance`. `q` is
-required (400 if missing or blank); `limit` defaults to 10 and is capped at
-50. This is retrieval only — it returns the chunks the pipeline finds, not
-a generated answer. See the `web/` app below for a UI over this endpoint.
+Returns a JSON array of the closest-matching chunks — `chunk_id`, `text`,
+`heading`, `title`, `url`, `content_type`, `franchises`, `technologies`,
+`sports`, plus one ranking field. `q` is required (400 if missing or blank);
+`limit` defaults to 10 and is capped at 50.
 
-### Search UI
+Retrieval runs one of two strategies, selected with `mode`:
 
-A small React page over the search API, for manually testing retrieval
-quality. Requires Node.js and the `api` service running (see above).
+- `mode=semantic` (default) — Weaviate's `near_text`, pure vector search.
+  Results carry a `distance` (lower is closer; results are ordered
+  closest-first).
+- `mode=hybrid` — BM25 keyword scoring blended with vector search via
+  Weaviate's `hybrid` API. Results carry a `score` (higher is better)
+  instead of `distance` — the two are different quantities on different
+  scales and are never unified into one field. `alpha` (`0.0`–`1.0`,
+  default `0.5`) weights vector vs. keyword; `0.0` is pure BM25, `1.0` pure
+  vector. `alpha` is rejected with `mode=semantic` (400), since it has no
+  effect there.
+
+Hybrid exists because BM25 recovers exact brand tokens (`NITRO`,
+`PUMAGRIP`, `FUZIONFIT`) that embeddings blur together into paraphrase-ish
+neighbours — semantic search is stronger on natural-language questions with
+no exact keyword overlap. `content_type` optionally filters either mode to
+one of the five values in `puma_rag/schema.py` (400 if not one of them).
+See `docs/superpowers/specs/2026-08-12-rag-answer-generation-design.md` §2
+for the full rationale.
+
+### Strategy comparison
+
+`GET /search/compare` runs both strategies against one query in a single
+round trip, so the two rankings can be judged side by side instead of by
+running `/search` twice:
+
+    curl "http://localhost:8000/search/compare?q=NITRO+carbon+plate"
+
+Returns `{"query", "limit", "alpha", "semantic", "hybrid", "comparison"}` —
+`semantic` and `hybrid` are the same shaped result lists `/search` returns,
+and `comparison` is a pure, positional comparison of the two rankings:
+`top1_agreement` (did both strategies rank the same chunk first),
+`overlap_count` and `jaccard` (how much the two result sets overlap),
+`only_semantic`/`only_hybrid` (chunk IDs unique to one strategy), and
+`rank_changes` (chunks both strategies returned, with `semantic_rank`,
+`hybrid_rank`, and `delta = hybrid_rank - semantic_rank` — negative means
+hybrid ranked it higher). `distance` and `score` never appear in the
+comparison: only chunk ordering is compared across strategies. See spec §3
+for a worked example.
+
+## Answer API
+
+`POST /answer` retrieves chunks the same way `/search` does, then streams a
+generated answer grounded in them:
+
+    curl -N -X POST http://localhost:8000/answer \
+         -H 'Content-Type: application/json' \
+         -d '{"q":"how do I stop my trainers smelling?"}'
+
+The body accepts the same `q`, `limit`, `mode`, `alpha`, `content_type` as
+`/search`, except `mode` defaults to `hybrid` here (not `semantic` — see
+spec R2) and `limit` defaults to 8, capped at 20, since these chunks become
+prompt context rather than a browsable list.
+
+The response is `text/event-stream`, four event types in order:
+
+1. `context` — the retrieved chunks, numbered, emitted before generation
+   starts so the UI can render what the answer will be built from.
+2. `token` — one per streamed text delta from the model; repeats until the
+   answer is complete.
+3. `citations` — the chunks the answer actually cited, as
+   `{n, chunk_id, title, heading, url}`, derived by parsing `[n]` markers
+   out of the finished answer text.
+4. `done` — closes the stream. An `error` event can appear mid-stream
+   instead, for a generation failure after the response has already
+   started; `done` still follows it.
+
+If retrieval finds nothing, or the question is off-topic for PUMA's
+articles, the answer says so plainly and cites nothing rather than
+answering from outside knowledge — this refusal behaviour is grounding, not
+a bug (spec R5, §5).
+
+Generation requires a real `OPENAI_API_KEY` in the `api` service's
+environment (`docker-compose.yml` fails fast without one); a request
+without it gets `503` before any retrieval happens. `OPENAI_MODEL` selects
+the model and defaults to `gpt-4o-mini`.
+
+## Search UI
+
+A small React page over the search and answer APIs, for manually testing
+retrieval and generation quality. Requires Node.js and the `api` service
+running (see above).
 
     cd web
     npm install
     npm run dev
 
-Open the printed `localhost:5173` URL, type a question, and see the ranked
-chunks the corpus actually retrieves. This shows retrieval only — there is
-no generated answer, by design (see
-`docs/superpowers/specs/2026-08-04-rag-search-ui-design.md`).
+Open the printed `localhost:5173` URL and type a question. A strategy
+toggle switches between `Semantic` and `Hybrid` search, a `Compare` view
+shows both strategies' rankings side by side using `/search/compare`, and
+an answer panel streams a generated answer over `/answer` with clickable
+citation links back to the source chunks. See
+`docs/superpowers/specs/2026-08-04-rag-search-ui-design.md` for the
+original retrieval-only UI design and
+`docs/superpowers/specs/2026-08-12-rag-answer-generation-design.md` for the
+strategy toggle, compare view, and answer panel added on top of it.
 
 ## Tests
 
