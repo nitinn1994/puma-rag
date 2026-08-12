@@ -1,12 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 
-export async function search(query, limit) {
-  const url = new URL('/search', API_BASE)
-  url.searchParams.set('q', query)
-  url.searchParams.set('limit', String(limit))
-
-  const response = await fetch(url)
-
+async function unwrap(response) {
   if (!response.ok) {
     let body
     try {
@@ -24,4 +18,28 @@ export async function search(query, limit) {
     throw new Error(message)
   }
   return response.json()
+}
+
+export async function search(query, { limit, mode, alpha, contentType } = {}) {
+  const url = new URL('/search', API_BASE)
+  url.searchParams.set('q', query)
+  url.searchParams.set('limit', String(limit))
+  if (mode) url.searchParams.set('mode', mode)
+  // The API rejects alpha entirely under mode=semantic, so omit it there.
+  if (mode === 'hybrid' && alpha != null) url.searchParams.set('alpha', String(alpha))
+  if (contentType) url.searchParams.set('content_type', contentType)
+
+  const response = await fetch(url)
+  return unwrap(response)
+}
+
+export async function compare(query, { limit, alpha, contentType } = {}) {
+  const url = new URL('/search/compare', API_BASE)
+  url.searchParams.set('q', query)
+  url.searchParams.set('limit', String(limit))
+  if (alpha != null) url.searchParams.set('alpha', String(alpha))
+  if (contentType) url.searchParams.set('content_type', contentType)
+
+  const response = await fetch(url)
+  return unwrap(response)
 }
