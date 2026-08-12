@@ -208,6 +208,42 @@ def stub_weaviate(monkeypatch):
 
 
 @pytest.fixture
+def stub_openai(monkeypatch):
+    """Install a minimal fake `openai` package for the duration of a test.
+
+    `state["create_kwargs"]` captures the kwargs passed to
+    `client.chat.completions.create`. Set `state["error"]` to make that call
+    raise instead, simulating an SDK/API failure; otherwise it returns
+    `state["stream"]` (a list of fake delta events, defaulting to `[]`).
+    """
+    import sys
+
+    state: dict = {"stream": None, "error": None, "create_kwargs": None}
+
+    class _FakeCompletions:
+        def create(self, **kwargs):
+            state["create_kwargs"] = kwargs
+            if state["error"] is not None:
+                raise state["error"]
+            return state["stream"] if state["stream"] is not None else []
+
+    class _FakeChat:
+        def __init__(self):
+            self.completions = _FakeCompletions()
+
+    class OpenAI:
+        def __init__(self, *args, **kwargs):
+            self.chat = _FakeChat()
+
+    openai = types.ModuleType("openai")
+    openai.OpenAI = OpenAI
+
+    monkeypatch.setitem(sys.modules, "openai", openai)
+
+    return state
+
+
+@pytest.fixture
 def fake_obj():
     """`(properties, distance=None, score=None) -> _FakeObj`."""
     return _FakeObj
