@@ -133,13 +133,23 @@ def test_search_returns_503_when_weaviate_unreachable(client, stub_weaviate):
     assert "connection refused" in response.json()["detail"]
 
 
-def test_search_returns_503_for_hybrid_mode_not_yet_implemented(
-    client, stub_weaviate, fake_client
-):
-    """hybrid_search does not exist until Task 3 - AttributeError maps to 503."""
+def test_search_with_hybrid_mode_reaches_hybrid_api(client, stub_weaviate, fake_client):
     collection, fake = fake_client([])
     stub_weaviate["client"] = fake
 
-    response = client.get("/search", params={"q": "shoes", "mode": "hybrid"})
+    client.get("/search", params={"q": "shoes", "mode": "hybrid"})
 
-    assert response.status_code == 503
+    assert collection.query.last_call["api"] == "hybrid"
+
+
+def test_search_hybrid_mode_uses_default_alpha_when_omitted(
+    client, stub_weaviate, fake_client
+):
+    from puma_rag import retrieval
+
+    collection, fake = fake_client([])
+    stub_weaviate["client"] = fake
+
+    client.get("/search", params={"q": "shoes", "mode": "hybrid"})
+
+    assert collection.query.last_call["alpha"] == retrieval.DEFAULT_ALPHA

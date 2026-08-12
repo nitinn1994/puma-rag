@@ -68,3 +68,30 @@ def semantic_search(client, q: str, limit: int, content_type: str | None = None)
         return_metadata=MetadataQuery(distance=True),
     )
     return [shape_chunk(obj, SEMANTIC) for obj in response.objects]
+
+
+def hybrid_search(
+    client,
+    q: str,
+    limit: int,
+    alpha: float = DEFAULT_ALPHA,
+    content_type: str | None = None,
+) -> list[dict]:
+    """BM25 + vector. Not near_text with a weight - a different Weaviate API.
+
+    alpha 0.0 is pure BM25, 1.0 pure vector. The default of 0.5 weights them
+    equally because they do different jobs: the vector half handles paraphrase,
+    the keyword half recovers exact brand tokens (NITRO, PUMAGRIP, FUZIONFIT)
+    that embeddings blur together.
+    """
+    from weaviate.classes.query import MetadataQuery
+
+    response = client.collections.get(CHUNK_COLLECTION).query.hybrid(
+        query=q,
+        alpha=alpha,
+        limit=limit,
+        query_properties=BM25_PROPERTIES,
+        filters=_filters(content_type),
+        return_metadata=MetadataQuery(score=True),
+    )
+    return [shape_chunk(obj, HYBRID) for obj in response.objects]
