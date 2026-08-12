@@ -1,18 +1,21 @@
 """FastAPI search endpoint over the PumaChunk collection.
 
-Retrieval only: embeds the query and ranks chunks via Weaviate's near_text.
-No answer generation happens here or anywhere else in this project yet.
+Retrieval only: embeds the query and ranks chunks via Weaviate's near_text or
+hybrid search. No answer generation happens here or anywhere else in this
+project yet.
 """
 from __future__ import annotations
 
 import os
-from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-MAX_LIMIT = 50
-DEFAULT_LIMIT = 10
+from puma_rag import retrieval
+from puma_rag.schema import CONTENT_TYPES
+
+SEARCH_MAX_LIMIT = 50
+SEARCH_DEFAULT_LIMIT = 10
 
 app = FastAPI()
 app.add_middleware(
@@ -23,46 +26,65 @@ app.add_middleware(
 )
 
 
-def shape_result(obj: Any) -> dict:
-    """Convert one Weaviate near_text result object into the API's JSON shape."""
-    props = obj.properties
-    return {
-        "chunk_id": props["chunk_id"],
-        "text": props["text"],
-        "heading": props["heading"],
-        "title": props["title"],
-        "url": props["url"],
-        "content_type": props["content_type"],
-        "franchises": props["franchises"],
-        "technologies": props["technologies"],
-        "sports": props["sports"],
-        "distance": obj.metadata.distance,
-    }
-
-
-@app.get("/search")
-def search(q: str = "", limit: int = DEFAULT_LIMIT) -> list[dict]:
+def _validate(q: str, mode: str, alpha: float | None, content_type: str | None) -> str:
     q = q.strip()
     if not q:
         raise HTTPException(status_code=400, detail="q is required")
-    limit = max(1, min(limit, MAX_LIMIT))
+    if mode not in retrieval.STRATEGIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"mode must be one of: {', '.join(retrieval.STRATEGIES)}",
+        )
+    if alpha is not None:
+        if mode == retrieval.SEMANTIC:
+            raise HTTPException(status_code=400, detail="alpha applies to mode=hybrid only")
+        if not 0.0 <= alpha <= 1.0:
+            raise HTTPException(status_code=400, detail="alpha must be between 0.0 and 1.0")
+    if content_type is not None and content_type not in CONTENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"content_type must be one of: {', '.join(CONTENT_TYPES)}",
+        )
+    return q
 
+
+def _connect():
+    """Open a Weaviate client, mapping any failure to 503.
+
+    Callers use this as a context manager and must finish retrieving before
+    returning a streaming response - see POST /answer.
+    """
     import weaviate
-    from weaviate.classes.query import MetadataQuery
 
     try:
-        with weaviate.connect_to_local(
-            host=os.environ.get("WEAVIATE_HOST", "localhost")
-        ) as client:
-            collection = client.collections.get("PumaChunk")
-            response = collection.query.near_text(
-                query=q, limit=limit, return_metadata=MetadataQuery(distance=True)
+        return weaviate.connect_to_local(host=os.environ.get("WEAVIATE_HOST", "localhost"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Weaviate is unavailable: {exc}")
+
+
+def _retrieve(q, mode, alpha, content_type, limit) -> list[dict]:
+    try:
+        with _connect() as client:
+            if mode == retrieval.SEMANTIC:
+                return retrieval.semantic_search(client, q, limit, content_type)
+            return retrieval.hybrid_search(
+                client, q, limit, alpha if alpha is not None else retrieval.DEFAULT_ALPHA,
+                content_type,
             )
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(
-            status_code=503, detail=f"Weaviate is unavailable: {exc}"
-        )
+        raise HTTPException(status_code=503, detail=f"Weaviate is unavailable: {exc}")
 
-    return [shape_result(obj) for obj in response.objects]
+
+@app.get("/search")
+def search(
+    q: str = "",
+    limit: int = SEARCH_DEFAULT_LIMIT,
+    mode: str = retrieval.SEMANTIC,
+    alpha: float | None = None,
+    content_type: str | None = None,
+) -> list[dict]:
+    q = _validate(q, mode, alpha, content_type)
+    limit = max(1, min(limit, SEARCH_MAX_LIMIT))
+    return _retrieve(q, mode, alpha, content_type, limit)
