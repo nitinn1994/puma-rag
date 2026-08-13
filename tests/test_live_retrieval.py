@@ -78,7 +78,7 @@ def _contains_token(chunk: dict, token: str) -> bool:
 # the literal string "PUMAGRIP" ("Development ensured PUMAGRIP performed at
 # the highest level"). This is R2's mechanism working exactly as designed.
 # Full observed comparison recorded in
-# docs/superpowers/specs/2026-08-12-rag-answer-generation-design.md Sec 2.1.
+# docs/superpowers/specs/2026-08-12-rag-answer-generation-design.md Sec 2.3.
 #
 # Conclusion: R2 is real, but only bites when the query is (or reduces to)
 # an isolated brand token with little disambiguating context around it -
