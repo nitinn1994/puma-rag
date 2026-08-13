@@ -212,8 +212,8 @@ export default function App() {
 
       <h2>Search chunks</h2>
       <p>
-        Retrieval only — shows the ranked chunks Weaviate finds for a query.
-        No generated answer.
+        Shows the ranked chunks Weaviate finds for a query — the same
+        retrieval the answer panel above is built on.
       </p>
       <form onSubmit={handleSubmit}>
         <input

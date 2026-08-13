@@ -196,9 +196,28 @@ answering from outside knowledge — this refusal behaviour is grounding, not
 a bug (spec R5, §5).
 
 Generation requires a real `OPENAI_API_KEY` in the `api` service's
-environment (`docker-compose.yml` fails fast without one); a request
-without it gets `503` before any retrieval happens. `OPENAI_MODEL` selects
+environment; a request without it gets `503` before any retrieval happens
+(`generation.require_key()` in `puma_rag/api.py`). `OPENAI_MODEL` selects
 the model and defaults to `gpt-4o-mini`.
+
+### Supplying `OPENAI_API_KEY` for Docker Compose
+
+Compose interpolates `docker-compose.yml` for every subcommand, including
+ones that never touch OpenAI (`up -d weaviate`, `run --rm app load`, `down
+-v`), so `OPENAI_API_KEY` defaults to an empty string in the `api`
+service's environment rather than failing those unrelated commands. The
+`/answer` endpoint still fails loudly — `503 {"detail": "Generation is
+unavailable: OPENAI_API_KEY is not set"}` — the moment generation is
+actually attempted with no key.
+
+To supply a real key for local Compose use, create a `.env` file at the
+repo root (next to `docker-compose.yml`):
+
+    OPENAI_API_KEY=sk-...
+    OPENAI_MODEL=gpt-4o-mini   # optional; this is already the default
+
+Compose reads `.env` automatically — no extra flag needed. `.env` is
+already gitignored, so it never gets committed.
 
 ## Search UI
 

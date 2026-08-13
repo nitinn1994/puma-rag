@@ -146,8 +146,53 @@ def _looks_like_refusal(text: str) -> bool:
     return any(phrase in normalized for phrase in _REFUSAL_PHRASES)
 
 
-# UNVERIFIED PENDING A REAL `-m live` RUN: nobody has executed these against
-# a loaded corpus, a running `api` service, and a real OPENAI_API_KEY yet.
+# VERIFIED against a real `api` service (2026-08-12): both tests below have
+# actually been run against a loaded Weaviate corpus, a running `api`
+# process, and a real OPENAI_API_KEY, using the default model
+# (`gpt-4o-mini` - `OPENAI_MODEL` was not overridden for this run). Both
+# passed.
+#
+# test_care_question_answers_with_grounded_citations
+# (q="how do I stop my trainers smelling?"): the real streamed answer was
+#
+#   To stop your trainers from smelling, you can try the following methods:
+#
+#   1. **Air Them Out**: After wearing your sneakers, let them dry
+#   completely in a well-ventilated area. Avoid leaving them in damp, warm
+#   places like lockers or car trunks, as this encourages odor-causing
+#   bacteria to thrive [8].
+#
+#   2. **Baking Soda Sachets**: Create sachets using baking soda to absorb
+#   odors. Take two 6" x 6" swatches of cloth, fill them with about 1/2 cup
+#   of baking soda, and secure them with a rubber band. Place one sachet in
+#   each sneaker when not in use [6].
+#
+#   3. **Tea Bags**: If the smell persists, place a tea bag in each shoe.
+#   The tea will help absorb odors, humidity, and dampness [2].
+#
+#   By following these tips, you can effectively manage and reduce
+#   unpleasant odors in your trainers.
+#
+# with exactly 3 citations, all with chunk_ids
+# eu_puma:how-to-deal-with-stinky-shoes#1, #2, #3 - every one of them
+# present in the context event's chunk list, confirming the "every
+# citation's chunk_id appears in context" assertion held against the real
+# model, not just structurally against a stub.
+#
+# test_off_corpus_question_refuses_and_cites_nothing
+# (q="who won the 1998 World Cup?"): the real streamed answer was exactly
+# "I could not find it in PUMA's articles." with citations == []. This
+# confirms `_looks_like_refusal`'s "could not find" substring match (the
+# fix-round-1 correction to this same test file) correctly matches real
+# model output, and that R5's grounding/refusal guarantee holds against the
+# actual model rather than only in a stub.
+#
+# This is now reproducible evidence in the repo: anyone with a loaded
+# corpus, a running `api` service, and a real OPENAI_API_KEY can re-run
+# `python3 -m pytest tests/test_live_answer.py -m live -v` and expect the
+# same shape of result. See
+# docs/superpowers/specs/2026-08-12-rag-answer-generation-design.md §2.3 for
+# the corresponding live-verified retrieval findings this run builds on.
 
 
 def test_care_question_answers_with_grounded_citations():

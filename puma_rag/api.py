@@ -1,8 +1,10 @@
-"""FastAPI search endpoint over the PumaChunk collection.
+"""FastAPI endpoints over the PumaChunk collection.
 
-Retrieval only: embeds the query and ranks chunks via Weaviate's near_text or
-hybrid search. No answer generation happens here or anywhere else in this
-project yet.
+`GET /search` and `GET /search/compare` embed the query and rank chunks via
+Weaviate's near_text or hybrid search (see `puma_rag/retrieval.py`).
+`POST /answer` runs the same retrieval, then streams a grounded answer
+generated over the retrieved chunks (see `puma_rag/generation.py` and
+`puma_rag/prompting.py`) as Server-Sent Events.
 """
 from __future__ import annotations
 
@@ -193,17 +195,27 @@ def _answer_stream(mode: str, chunks: list[dict], stream):
     yield _context_event(mode, chunks)
     parts: list[str] = []
     try:
-        for delta in generation.iter_deltas(stream):
-            parts.append(delta)
-            yield _sse("token", {"text": delta})
-    except Exception as exc:
-        # The 200 and its headers are long gone, so a mid-stream failure can
-        # only be reported inside the stream. Citations are skipped: the answer
-        # is truncated and its markers may be incomplete.
-        yield _sse("error", {"detail": f"Generation failed mid-stream: {exc}"})
-    else:
-        yield _sse(
-            "citations",
-            {"citations": prompting.select_citations("".join(parts), chunks)},
-        )
+        try:
+            for delta in generation.iter_deltas(stream):
+                parts.append(delta)
+                yield _sse("token", {"text": delta})
+        except Exception as exc:
+            # The 200 and its headers are long gone, so a mid-stream failure
+            # can only be reported inside the stream. Citations are skipped:
+            # the answer is truncated and its markers may be incomplete.
+            yield _sse("error", {"detail": f"Generation failed mid-stream: {exc}"})
+        else:
+            yield _sse(
+                "citations",
+                {"citations": prompting.select_citations("".join(parts), chunks)},
+            )
+    finally:
+        # Runs on normal completion, on a mid-loop exception, and on
+        # GeneratorExit (the client disconnecting closes this generator).
+        # Not every stream object - real SDK objects across versions, and
+        # test stubs - implements close(), so this is best-effort cleanup,
+        # not a required interface.
+        close = getattr(stream, "close", None)
+        if close is not None:
+            close()
     yield _sse("done", {})
